@@ -1,0 +1,433 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Picker } from "@react-native-picker/picker";
+import { useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+
+export default function HomeScreen() {
+
+  const [item, setItem] = useState("");
+  const [lista, setLista] = useState<{ nome: string; comprado: boolean; categoria: string }[]>([]);
+  const [filtro, setFiltro] = useState("todos");
+  const [categoria, setCategoria] = useState("Alimentos");
+  const listaFiltrada = lista.filter((item) => {
+    if (filtro === "pendentes") {
+      return !item.comprado;
+    }
+    if (filtro === "comprados") {
+      return item.comprado;
+    }
+    return true;
+  });
+  const inputRef = useRef<TextInput>(null);
+  const [indiceEdicao, setIndiceEdicao] = useState<number | null>(null);
+  const [mensagem, setMensagem] = useState("");
+
+  function adicionarItem() {
+    if (item.trim() === "") {
+      AccessibilityInfo.announceForAccessibility("Digite um item antes de adicionar");
+      inputRef.current?.focus();
+      return;
+    }
+
+    const itemJaExiste = lista.some(produto => produto.nome.toLowerCase() === item.toLowerCase());
+
+    if (itemJaExiste && indiceEdicao === null) {
+
+      mostrarMensagem(`O item ${item} já está na lista`);
+      AccessibilityInfo.announceForAccessibility(`O item ${item} já está na lista`);
+      setItem("");
+      inputRef.current?.focus();
+      return;
+    }
+
+    if (indiceEdicao !== null) {
+      const novaLista = lista.map((produto, index) => {
+        if (index === indiceEdicao) {
+          return { ...produto, nome: item };
+        }
+        return produto;
+      });
+      setLista(novaLista);
+      setIndiceEdicao(null);
+      setItem("");
+      AccessibilityInfo.announceForAccessibility(`Item atualizado para ${item}`);
+    } else {
+
+      const novoItem = {
+        nome: item,
+        comprado: false,
+        categoria: categoria
+      };
+
+      setLista([...lista, novoItem]);
+      setItem("");
+
+      AccessibilityInfo.announceForAccessibility(`Item ${novoItem.nome} adicionado com sucesso. A lista possui ${lista.length + 1} itens`);
+    }
+    inputRef.current?.focus();
+  }
+
+  function removerItem(indexRemover: number) {
+
+    const itemRemovido = lista[indexRemover];
+    const novaLista = lista.filter((_, index) => index !== indexRemover);
+
+    setLista(novaLista);
+
+    if (novaLista.length === 0) {
+      AccessibilityInfo.announceForAccessibility(`Item ${itemRemovido.nome} removido com sucesso. A lista de compras está vazia`);
+    } else if (novaLista.length === 1) {
+      AccessibilityInfo.announceForAccessibility(`Item ${itemRemovido.nome} removido com sucesso. A lista agora possui 1 item`);
+    } else {
+      AccessibilityInfo.announceForAccessibility(`Item ${itemRemovido.nome} removido com sucesso. A lista agora possui ${novaLista.length} itens`);
+    }
+  }
+
+  function marcarComoComprado(indexItem: number) {
+    const novaLista = lista.map((produto, index) => {
+      if (index === indexItem) {
+        return { ...produto, comprado: !produto.comprado };
+      }
+      return produto;
+    });
+
+    setLista(novaLista);
+
+    const itemAlterado = novaLista[indexItem];
+
+    if (itemAlterado.comprado) {
+      AccessibilityInfo.announceForAccessibility(`${itemAlterado.nome} marcado como comprado`);
+    } else {
+      AccessibilityInfo.announceForAccessibility(`${itemAlterado.nome} desmarcado como comprado`);
+    }
+  }
+
+  async function salvarLista(listaSalvar: { nome: string; comprado: boolean }[]) {
+    try {
+      const listaJSON = JSON.stringify(listaSalvar);
+      await AsyncStorage.setItem("listaCompras", listaJSON);
+    } catch (erro) {
+      console.log("Erro ao salvar lista", erro);
+    }
+  }
+
+  useEffect(() => { salvarLista(lista); }, [lista]);
+
+  async function carregarLista() {
+    try {
+      const listaSalva = await AsyncStorage.getItem("listaCompras");
+
+      if (listaSalva !== null) {
+        const listaConvertida = JSON.parse(listaSalva);
+        setLista(listaConvertida);
+      }
+    } catch (erro) {
+      console.log("Erro ao carregar lista", erro);
+    }
+  }
+
+  useEffect(() => { carregarLista(); }, []);
+
+  const totalItens = lista.length;
+
+  const itensComprados = lista.filter(item => item.comprado).length;
+
+  const itensPendentes = lista.filter(item => !item.comprado).length;
+
+  function limparLista() {
+
+    setLista([]);
+    AccessibilityInfo.announceForAccessibility("Todos os itens foram removidos da lista");
+
+  }
+
+  function confirmarLimpezaLista() {
+
+    Alert.alert(
+      "Limpar lista",
+      "Tem certeza que deseja apagar todos os itens da lista?",
+      [
+        { text: "Cancelar", style: "cancel" },
+        { text: "Apagar", style: "destructive", onPress: limparLista }
+      ]
+    );
+  }
+
+  function iniciarEdicao(index: number) {
+    const itemEditar = lista[index];
+    setItem(itemEditar.nome);
+    setIndiceEdicao(index);
+    AccessibilityInfo.announceForAccessibility(`Editando item ${itemEditar.nome}`);
+    inputRef.current?.focus();
+  }
+
+  function mostrarMensagem(texto: string) {
+    setMensagem(texto);
+    setTimeout(() => { setMensagem(""); }, 3000); // 3 segundos
+  }
+
+  function ordenarLista() {
+    const listaOrdenada = [...lista].sort((a, b) => a.nome.localeCompare(b.nome));
+    setLista(listaOrdenada);
+    AccessibilityInfo.announceForAccessibility("Lista ordenada em ordem alfabética");
+  }
+
+  return (
+    <View style={styles.container}>
+      <Text style={styles.title}
+        accessibilityRole="header">Lista de Compras</Text>
+
+      <View
+        style={styles.contador}
+        accessibilityRole="summary"
+        accessibilityLabel={`A lista possui ${totalItens} itens no total, ${itensComprados} comprados e ${itensPendentes} pendentes`}
+      >
+        <Text>Total de itens: {totalItens}</Text>
+        <Text>Comprados: {itensComprados}</Text>
+        <Text>Pendentes: {itensPendentes}</Text>
+      </View>
+
+      <TextInput
+        ref={inputRef}
+        style={styles.input}
+        value={item}
+        onChangeText={setItem}
+        placeholder="Digite o item"
+        accessibilityLabel="Campo para digitar o nome do item"
+        accessibilityHint="Digite o nome do produto que deseja adicionar à lista"
+      />
+
+      {mensagem !== "" && (<Text style={styles.mensagem}>{mensagem}</Text>)}
+
+      <Picker
+        selectedValue={categoria}
+        onValueChange={(itemValue) => {
+          setCategoria(itemValue);
+          AccessibilityInfo.announceForAccessibility(`Categoria selecionada: ${itemValue}`);
+        }}
+        style={styles.picker}
+        accessibilityLabel="Seleção de categoria do item"
+        accessibilityHint="Deslize para cima ou para baixo para escolher uma categoria"
+        accessibilityValue={{ text: categoria }}
+      >
+        <Picker.Item label="Hortifruti" value="Hortifruti" />
+        <Picker.Item label="Mercearia" value="Mercearia" />
+        <Picker.Item label="Açougue" value="Açougue" />
+        <Picker.Item label="Frios" value="Frios" />
+        <Picker.Item label="Laticínios" value="Laticínios" />
+        <Picker.Item label="Padaria" value="Padaria" />
+        <Picker.Item label="Bebidas" value="Bebidas" />
+        <Picker.Item label="Higiene" value="Higiene" />
+        <Picker.Item label="Limpeza" value="Limpeza" />
+        <Picker.Item label="Congelados" value="Congelados" />
+        <Picker.Item label="Utilidades" value="Utilidades" />
+      </Picker>
+
+      <Pressable
+        style={styles.button}
+        onPress={adicionarItem}
+        accessibilityRole="button"
+        accessibilityLabel={indiceEdicao !== null ? "Salvar edição de um item" : "Adicionar item"}
+        accessibilityHint="Adiciona o item digitado à lista de compras"
+      >
+        <Text style={styles.buttonText}>{indiceEdicao !== null ? "Salvar edição" : "Adicionar"}</Text>
+      </Pressable>
+
+      <Pressable
+        style={styles.limparButton}
+        onPress={confirmarLimpezaLista}
+        accessibilityRole="button"
+        accessibilityLabel="Limpar lista"
+        accessibilityHint="Remove todos os itens da lista de compras"
+      >
+        <Text style={styles.buttonText}>Limpar lista</Text>
+      </Pressable>
+
+      <View style={styles.filtros}>
+        <Pressable
+          style={styles.filtroButton}
+          onPress={() => setFiltro("todos")}
+          accessibilityRole="button"
+          accessibilityLabel="Mostrar todos os itens"
+        >
+          <Text>Todos</Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.filtroButton}
+          onPress={() => setFiltro("pendentes")}
+          accessibilityRole="button"
+          accessibilityLabel="Mostrar apenas itens pendentes"
+        >
+          <Text>Pendentes</Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.filtroButton}
+          onPress={() => setFiltro("comprados")}
+          accessibilityRole="button"
+          accessibilityLabel="Mostrar apenas itens comprados"
+        >
+          <Text>Comprados</Text>
+        </Pressable>
+
+        <Pressable
+          style={styles.filtroButton}
+          onPress={ordenarLista}
+          accessibilityRole="button"
+          accessibilityLabel="Ordenar lista em ordem alfabética">
+          <Text>Ordenar A-Z</Text>
+        </Pressable>
+
+      </View>
+
+      <FlatList
+        data={listaFiltrada}
+        keyExtractor={(item, index) => index.toString()}
+        renderItem={({ item, index }) => (
+          <View style={styles.itemContainer}>
+
+            <Text style={[styles.itemLista, item.comprado && styles.itemComprado]}
+              accessibilityRole="text"
+              accessibilityLabel={item.comprado ? `${item.nome}, item comprado` : `${item.nome}, item não comprado`}
+            >
+              {item.nome}
+            </Text>
+
+
+            <Pressable
+              onPress={() => marcarComoComprado(index)}
+              accessibilityRole="button"
+              accessibilityLabel={`Marcar ${item.nome} como comprado`}
+              accessibilityHint="Marca ou desmarca este item como comprado"
+              style={styles.button}
+            >
+              <Text style={styles.buttonText}>
+                {item.comprado ? "Comprado" : "Marcar como comprado"}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => iniciarEdicao(index)}
+              accessibilityRole="button"
+              accessibilityLabel={`Editar ${item.nome}`}
+              accessibilityHint="Permite alterar o nome deste item"
+              style={styles.editarButton}
+            >
+              <Text style={styles.buttonText}>Editar</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => removerItem(index)}
+              accessibilityRole="button"
+              accessibilityLabel={`Remover ${item.nome}`}
+              accessibilityHint="Remove este item da lista"
+              style={styles.removeButton}>
+
+              <Text style={styles.buttonText}>Remover</Text>
+            </Pressable>
+          </View>
+        )}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: "bold",
+    marginBottom: 20,
+    textAlign: "center",
+  },
+  label: {
+    fontSize: 16,
+    marginBottom: 5,
+  },
+  input: {
+    borderWidth: 1,
+    padding: 10,
+    borderRadius: 5,
+    marginBottom: 15,
+  },
+  button: {
+    backgroundColor: "#007aff",
+    padding: 8,
+    borderRadius: 5,
+    alignItems: "center",
+    marginBottom: 20,
+    marginRight: 5,
+  },
+  buttonText: {
+    color: "#ffffff",
+    fontWeight: "bold",
+  },
+  itemLista: {
+    fontSize: 16,
+    marginBottom: 5,
+  },
+  itemContainer: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    //width: "100%",
+    marginBottom: 10,
+  },
+  removeButton: {
+    backgroundColor: "#FF0000",
+    padding: 8,
+    borderRadius: 5,
+    marginRight: 5,
+    marginBottom: 20,
+  },
+  itemComprado: {
+    textDecorationLine: "line-through",
+    opacity: 0.6
+  },
+  filtros: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    marginBottom: 15
+  },
+  filtroButton: {
+    backgroundColor: "#dddddd",
+    padding: 8,
+    borderRadius: 5
+  },
+  contador: {
+    marginBottom: 15,
+    padding: 10,
+    backgroundColor: "#f0f0f0",
+    borderRadius: 5
+  },
+  limparButton: {
+    backgroundColor: "#FF9500",
+    padding: 12,
+    borderRadius: 5,
+    alignItems: "center",
+    marginBottom: 20,
+  },
+  editarButton: {
+    backgroundColor: "#34C759",
+    padding: 8,
+    borderRadius: 5,
+    marginRight: 5,
+    marginBottom: 20,
+  },
+  mensagem: {
+    marginTop: 10,
+    color: "#FF0000",
+    fontSize: 16
+  },
+  picker: {
+    width: 200,
+    marginBottom: 15
+  },
+
+
+});
