@@ -2,14 +2,14 @@ import { Picker } from "@react-native-picker/picker";
 import { useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Alert, FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { Item } from "../types/item";
-import {styles} from "../styles/styles";
+import { styles } from "../styles/styles";
 import Contador from "../components/contador";
 import ItemLista from "../components/itemLista";
 import Filtros from "../components/filtros";
 import PickerCategoria from "../components/pickerCategoria";
 import Mensagem from "../components/mensagem";
 import Botao from "../components/botao";
-import {salvarLista, carregarLista} from "../services/listaService";
+import { salvarLista, carregarLista } from "../services/listaService";
 
 export default function HomeScreen() {
 
@@ -113,31 +113,17 @@ export default function HomeScreen() {
     }
   }
 
-  async function salvarLista(listaSalvar: { nome: string; comprado: boolean }[]) {
-    try {
-      const listaJSON = JSON.stringify(listaSalvar);
-      await AsyncStorage.setItem("listaCompras", listaJSON);
-    } catch (erro) {
-      console.log("Erro ao salvar lista", erro);
-    }
-  }
-
   useEffect(() => { salvarLista(lista); }, [lista]);
+  useEffect(() => {
 
-  async function carregarLista() {
-    try {
-      const listaSalva = await AsyncStorage.getItem("listaCompras");
-
-      if (listaSalva !== null) {
-        const listaConvertida = JSON.parse(listaSalva);
-        setLista(listaConvertida);
-      }
-    } catch (erro) {
-      console.log("Erro ao carregar lista", erro);
+    async function buscarDados() {
+      const listaCarregada = await carregarLista();
+      setLista(listaCarregada);
     }
-  }
 
-  useEffect(() => { carregarLista(); }, []);
+    buscarDados();
+
+  }, []);
 
   const totalItens = lista.length;
 
@@ -192,10 +178,10 @@ export default function HomeScreen() {
     listaFormatada.push({ tipo: "categoria", titulo: categoria });
 
     listaFiltrada
-    .filter(item => item.categoria === categoria)
-    .forEach(item => {
-      listaFormatada.push({ tipo: "item", dados: item });
-    });
+      .filter(item => item.categoria === categoria)
+      .forEach(item => {
+        listaFormatada.push({ tipo: "item", dados: item });
+      });
   });
 
   return (
@@ -203,7 +189,7 @@ export default function HomeScreen() {
       <Text style={styles.title}
         accessibilityRole="header">Lista de Compras</Text>
 
-      <Contador 
+      <Contador
         totalItens={totalItens}
         itensComprados={itensComprados}
         itensPendentes={itensPendentes}
@@ -237,23 +223,23 @@ export default function HomeScreen() {
       />
 
       <Botao titulo={indiceEdicao !== null ? "Salvar edição" : "Adicionar"}
-      onPress={adicionarItem}
-      accessibilityLabel={indiceEdicao !== null ? "Salvar edição de um item" : "Adicionar item"}
-      accessibilityHint="Adiciona o item digitado à lista de compras"
+        onPress={adicionarItem}
+        accessibilityLabel={indiceEdicao !== null ? "Salvar edição de um item" : "Adicionar item"}
+        accessibilityHint="Adiciona o item digitado à lista de compras"
 
       />
 
       <Botao titulo="Limpar Lista"
-      estilo={styles.limparButton}
-      onPress={confirmarLimpezaLista}
-      accessibilityLabel="Limpar Lista"
-      accessibilityHint="Remover todos os itens da lista de compras"
+        estilo={styles.limparButton}
+        onPress={confirmarLimpezaLista}
+        accessibilityLabel="Limpar Lista"
+        accessibilityHint="Remover todos os itens da lista de compras"
       />
 
-      <Filtros 
-        onMostrarTodos={() =>setFiltro("todos")}
-        onMostrarPendentes={() =>setFiltro("pendentes")}
-        onMostrarComprados={() =>setFiltro("comprados")}
+      <Filtros
+        onMostrarTodos={() => setFiltro("todos")}
+        onMostrarPendentes={() => setFiltro("pendentes")}
+        onMostrarComprados={() => setFiltro("comprados")}
         onOrdenar={ordenarLista}
       />
 
@@ -286,11 +272,11 @@ export default function HomeScreen() {
 
           return (
             <ItemLista
-              produto={produto} 
+              produto={produto}
               onMarcarComprado={() => marcarComoComprado(indexOriginal)}
               onEditar={() => iniciarEdicao(indexOriginal)}
               onRemover={() => removerItem(indexOriginal)}
-          />
+            />
           );
         }}
       />
